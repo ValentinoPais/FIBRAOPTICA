@@ -1,0 +1,627 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#ffffff">
+<title>Monitor de fibra</title>
+<meta name="description" content="Demo de un monitor de fibra óptica en tiempo real, con datos simulados: mapa del tendido, alarmas, fibras y la traza de cada una. Se puede simular un corte o una pérdida parcial y ver cómo se ubica en el mapa.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&display=swap">
+<style>
+:root{ /* layout: barra fija arriba; en pantallas anchas, mapa y traza a la izquierda y alarmas, fibras y registro a la derecha; en tablet y panel angosto, el mapa a todo el ancho y las listas debajo; en celular, una columna con los botones de la demo fijos abajo; en celular acostado, mapa y fibras lado a lado */
+  --bg:#f6f6f7;--panel:#fff;--ink:#18181b;--ink2:#3f3f46;--mute:#63636b;--line:#e4e4e7;--row:#efeff1;--hov:#f6f6f7;--sel:#d9f5ee;--acc:#00917f;--acc2:#00705f;
+  --ok:#00917f;--warn:#cc6a00;--down:#e0201c;--dead:#85858f;--on-warn:#241300;--on-down:#fff;
+  --chip:#f1f1f3;--chip-ink:#3f3f46;--warn-bg:#ffe4a8;--warn-ink:#8a4a00;--down-bg:#ffdad8;--down-ink:#a3140f;--ok-bg:#cbf3e9;--ok-ink:#00695a;
+  --pri:#18181b;--pri-ink:#fff;--pri-h:#34343a;
+  --m-land:#f2f3ef;--m-delta:#d6eed1;--m-river:#b9d8fc;--m-road:#dadbe0;--m-ink:#3f3f46;--m-ink2:#62626b;--m-water:#1f57a6;--m-halo:#fff;--m-node:#fff;--m-nline:#18181b;
+  --c-grid:#efeff1;--c-ref:#8b8b95;--c-mask:rgba(255,255,255,.86);
+  --well:inset 0 0 0 1px rgba(24,24,27,.1),inset 0 1px 2px rgba(24,24,27,.12),inset 0 3px 9px rgba(24,24,27,.17);--well-hi:rgba(255,255,255,.9);--sb:#93939d;--sb-h:#71717a;
+  --sh:0 1px 2px rgba(24,24,27,.05);--sh2:0 8px 24px rgba(24,24,27,.14);
+  --f:"Figtree",system-ui,-apple-system,"Segoe UI",sans-serif;color-scheme:light}
+:root[data-mode="dark"]{
+  --bg:#0b0d0e;--panel:#141719;--ink:#ededf0;--ink2:#c9c9cf;--mute:#9a9aa5;--line:#272a2e;--row:#1f2225;--hov:#1a1d20;--sel:#0d3731;--acc:#2ad4bd;--acc2:#74ecd9;
+  --ok:#2ad4bd;--warn:#ffa826;--down:#ff6b66;--dead:#787c85;--on-warn:#1c1203;--on-down:#2a0606;
+  --chip:#1f2225;--chip-ink:#c9c9cf;--warn-bg:#4b3200;--warn-ink:#ffd27a;--down-bg:#4f1416;--down-ink:#ffb3ae;--ok-bg:#0e3a33;--ok-ink:#74ecd9;
+  --pri:#ededf0;--pri-ink:#141719;--pri-h:#fff;
+  --m-land:#101416;--m-delta:#10251b;--m-river:#12305a;--m-road:#262b31;--m-ink:#c9c9cf;--m-ink2:#8f939b;--m-water:#86b6f7;--m-halo:#111416;--m-node:#141719;--m-nline:#ededf0;
+  --c-grid:#1f2225;--c-ref:#787c85;--c-mask:rgba(20,23,25,.86);
+  --well:inset 0 0 0 1px rgba(0,0,0,.6),inset 0 2px 9px rgba(0,0,0,.7);--well-hi:rgba(255,255,255,.06);--sb:#61666e;--sb-h:#868c96;
+  --sh:0 1px 2px rgba(0,0,0,.4);--sh2:0 8px 24px rgba(0,0,0,.55);color-scheme:dark}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--ink);font:14px/1.45 var(--f);-webkit-font-smoothing:antialiased;-webkit-text-size-adjust:100%}
+#root{height:100%}
+button{font:inherit;color:inherit;cursor:pointer}
+button,.rt{-webkit-tap-highlight-color:transparent}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+::selection{background:color-mix(in srgb,var(--acc) 24%,transparent)}
+h1,h2,p,ol{margin:0}
+.num{font-variant-numeric:tabular-nums}
+.nw{white-space:nowrap}
+.ic{width:16px;height:16px;flex:none;display:block}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+/* ---------- barra superior: limpia, solo el usuario arriba a la derecha, con su menú ---------- */
+.app{min-height:100%;display:flex;flex-direction:column}
+.tb{position:sticky;top:0;z-index:6;display:flex;align-items:center;height:48px;padding:0 16px;background:var(--panel);background:color-mix(in srgb,var(--panel) 86%,transparent);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+.sr{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.um{position:relative;margin-left:auto}
+.ava{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;border:1px solid var(--line);background:var(--panel);color:var(--ink2);flex:none;transition:background .12s,border-color .12s,color .12s}
+.ava .ic{width:17px;height:17px}
+@media (hover:hover){.ava:hover{background:var(--hov)}}
+.ava[aria-expanded="true"]{border-color:var(--acc);color:var(--acc2)}
+.ump{position:absolute;right:0;top:calc(100% + 8px);width:236px;background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:var(--sh2);padding:6px;animation:pop .14s ease-out}
+@keyframes pop{from{opacity:0;transform:translateY(-4px)}}
+.umh{display:flex;align-items:center;gap:10px;padding:8px 8px 10px}
+.umh b{display:block;font-weight:600;font-size:13.5px}
+.umh .e{display:block;color:var(--mute);font-size:12.5px}
+.uav{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;flex:none;background:var(--ok-bg);color:var(--ok-ink)}
+.uav .ic{width:19px;height:19px}
+.umi{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;height:36px;padding:0 8px;border:0;border-radius:8px;background:none;font-size:13.5px;text-align:left}
+@media (hover:hover){.umi:hover{background:var(--hov)}}
+.tg{position:relative;width:30px;height:18px;border-radius:99px;background:var(--sb);flex:none;transition:background .15s}
+.tg::after{content:"";position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:var(--panel);transition:transform .15s}
+.umi[aria-checked="true"] .tg{background:var(--acc)}
+.umi[aria-checked="true"] .tg::after{transform:translateX(12px)}
+.umn{margin-top:4px;padding:8px 8px 6px;border-top:1px solid var(--row);color:var(--mute);font-size:12px}
+.probe{display:flex;align-items:center;gap:8px;color:var(--mute);font-size:12.5px;white-space:nowrap}
+.live{width:7px;height:7px;border-radius:50%;background:var(--ok);animation:live 2s ease-out infinite}
+@keyframes live{from{box-shadow:0 0 0 0 color-mix(in srgb,var(--ok) 55%,transparent)}to{box-shadow:0 0 0 7px transparent}}
+
+/* ---------- grilla y paneles ---------- */
+.grid{flex:1;display:grid;gap:12px;padding:12px 16px 16px;grid-template-columns:minmax(0,1fr) clamp(340px,27vw,400px);grid-template-rows:minmax(300px,1fr) auto;grid-template-areas:"map right" "trace right"}
+.pnl{background:var(--panel);border:1px solid var(--line);border-radius:14px;box-shadow:var(--sh);min-width:0;overflow:hidden;display:flex;flex-direction:column}
+.ph{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;padding:11px 14px 9px;min-height:44px}
+.ph h2{font:600 13.5px/1.25 var(--f);letter-spacing:-.005em}
+.hint{color:var(--mute);font-size:12.5px;margin-left:2px}
+.cnt{min-width:20px;height:20px;padding:0 6px;border-radius:99px;background:var(--chip);color:var(--chip-ink);font-size:12px;font-weight:600;display:inline-grid;place-items:center;transition:background .2s,color .2s}
+.cnt.hot{background:var(--down-bg);color:var(--down-ink)}
+.cnt.wn{background:var(--warn-bg);color:var(--warn-ink)}
+.pnl.al .cnt{margin-left:auto}
+.end{margin-left:auto;display:flex;align-items:center;gap:12px;color:var(--mute);font-size:12.5px;white-space:nowrap}
+.key{display:inline-block;width:14px;height:3px;border-radius:2px;vertical-align:middle;margin-right:6px}
+.key.ref{background:var(--c-ref);height:4px}.key.cur{background:var(--acc);height:2px}
+
+/* ---------- mapa ---------- */
+.map{grid-area:map}
+/* el mapa va hundido en el panel: deja un borde del panel alrededor, tiene esquinas propias y una sombra hacia adentro */
+.mb{flex:1;min-height:0;display:flex;flex-direction:column;position:relative;padding:0 10px 10px}
+.mw{flex:1;min-height:230px;position:relative;overflow:hidden;border-radius:10px;background:var(--m-land);box-shadow:0 1px 0 var(--well-hi)}
+.mw::after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:var(--well);pointer-events:none}
+.mw svg{position:absolute;inset:0;width:100%;height:100%;display:block}
+.mw text{font:500 var(--fs,11px) var(--f);fill:var(--m-ink);paint-order:stroke;stroke:var(--m-halo);stroke-width:3px;stroke-linejoin:round}
+.m-land{fill:var(--m-land)}.m-delta{fill:var(--m-delta)}
+.m-river{fill:none;stroke:var(--m-river);stroke-width:var(--rw,14px)}
+.m-road{fill:none;stroke:var(--m-road);stroke-width:var(--rd,2.5px);stroke-linejoin:round}
+.mw .m-rl{fill:var(--m-ink2);font-size:calc(var(--fs,11px) - 2px);font-weight:400}
+.mw .m-wl{fill:var(--m-water);font-size:calc(var(--fs,11px) - 1.5px);font-style:italic;font-weight:400}
+.rt{cursor:pointer;outline:none}
+.st-ok{color:var(--ok)}.st-warn{color:var(--warn)}.st-down{color:var(--down)}
+.m-case{fill:none;stroke:currentColor;stroke-width:calc(13px*var(--k,1));stroke-linecap:round;stroke-linejoin:round;stroke-opacity:0;transition:stroke-opacity .15s}
+@media (hover:hover){.rt:hover .m-case{stroke-opacity:.1}}
+.sel .m-case{stroke-opacity:.2}
+.rt:focus-visible .m-case{stroke-opacity:.4}
+.rt-main{fill:none;stroke:currentColor;stroke-width:calc(2.75px*var(--k,1));stroke-linecap:round;stroke-linejoin:round;transition:stroke-width .15s}
+.sel .rt-main{stroke-width:calc(4px*var(--k,1))}
+.rt-main.near{stroke:var(--ok)}
+.los{animation:los 1s steps(2) infinite}
+@keyframes los{50%{stroke-opacity:.3}}
+.m-dead{fill:none;stroke:var(--dead);stroke-width:calc(2.75px*var(--k,1));stroke-linecap:round}
+.m-hit{fill:none;stroke:transparent;stroke-width:20px}
+.m-node{fill:var(--m-node);stroke:var(--m-nline);stroke-width:calc(2px*var(--k,1))}
+.m-probe{fill:var(--m-nline);stroke:var(--m-halo);stroke-width:2px}
+.mw .pr{font-weight:700}
+.m-pulse{fill:var(--m-node);stroke:var(--ok);stroke-width:calc(2.25px*var(--k,1));pointer-events:none}
+.pin{animation:pin 1.4s ease-out infinite;transform-box:fill-box;transform-origin:center}
+@keyframes pin{from{transform:scale(.4);opacity:.85}to{transform:scale(1.9);opacity:0}}
+.pin-warn{fill:var(--warn)}.pin-down{fill:var(--down)}
+.pin-c{stroke:var(--m-halo);stroke-width:2px}
+.pin-b{stroke:var(--m-halo);stroke-width:1.5px}
+.mw .pin-t{font-weight:700;stroke:none}
+.mw .pin-t.warn{fill:var(--on-warn)}.mw .pin-t.down{fill:var(--on-down)}
+.pg.fresh{animation:drop .4s cubic-bezier(.2,.9,.3,1.25);transform-box:fill-box;transform-origin:center}
+@keyframes drop{from{transform:translateY(-10px) scale(.7);opacity:0}}
+/* referencias del mapa: abajo a la izquierda, sobre el mapa (el tendido se acomoda para no quedar debajo); en celular pasan a una franja debajo */
+.mlg{position:absolute;left:20px;bottom:20px;z-index:2;max-width:calc(100% - 40px);display:flex;flex-wrap:wrap;gap:3px 12px;font-size:12px;color:var(--ink2);background:var(--panel);background:color-mix(in srgb,var(--panel) 88%,transparent);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);border:1px solid var(--line);padding:4px 10px;border-radius:8px;box-shadow:var(--sh)}
+.mlg>span{display:flex;align-items:center;gap:6px;white-space:nowrap}
+.mlg i{flex:none}
+.mlg .p-sm{display:none}
+/* simular y reparar: botones chicos arriba a la derecha, sobre el mapa. Los dos estados ocupan el mismo lugar, así el mapa no se reacomoda al cambiar */
+.mact{position:absolute;top:10px;right:20px;z-index:2;display:grid}
+.mact>*{grid-area:1/1}
+.pair{display:flex;gap:6px}
+.hid{visibility:hidden}
+.sbt{position:relative;height:28px;padding:0 10px 0 8px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--ink);font-weight:600;font-size:12.5px;display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap;box-shadow:var(--sh);transition:background .12s,border-color .12s,transform .06s}
+.sbt::after{content:"";position:absolute;inset:-8px -3px}
+.sbt .ic{width:14px;height:14px}
+.sbt.cut .ic{color:var(--down)}.sbt.bend .ic{color:var(--warn)}
+.sbt.fix{background:var(--pri);border-color:var(--pri);color:var(--pri-ink);justify-self:end}
+.sbt:active{transform:scale(.97)}
+@media (hover:hover){.sbt:hover{background:var(--hov)}.sbt.fix:hover{background:var(--pri-h);border-color:var(--pri-h)}}
+.sbt .s2{display:none}
+.k1{width:9px;height:9px;border-radius:2.5px;background:var(--m-nline)}
+.k2{width:9px;height:9px;border:2px solid var(--m-nline);border-radius:50%;background:var(--m-node)}
+.k3{width:18px;border-top:3px dotted var(--dead)}
+.k4{width:9px;height:9px;border:2px solid var(--ok);border-radius:50%;background:var(--m-node)}
+.tip{position:absolute;z-index:3;transform:translate(-50%,calc(-100% - 12px));background:var(--pri);color:var(--pri-ink);font-size:12px;font-weight:600;padding:5px 9px;border-radius:8px;white-space:nowrap;pointer-events:none;box-shadow:var(--sh2)}
+.tip small{font-size:inherit;font-weight:400;opacity:.78;margin-left:7px}
+
+/* ---------- listas ---------- */
+.right{grid-area:right;display:flex;flex-direction:column;gap:12px;min-height:0}
+.side{display:flex;flex-direction:column;gap:12px}
+.rw{position:relative;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;width:100%;text-align:left;background:none;border:0;border-top:1px solid var(--row);padding:6px 14px;transition:background .12s}
+@media (hover:hover){.rw:hover{background:var(--hov)}}
+.rw:active{background:var(--hov)}
+.rw:focus-visible{outline-offset:-2px}
+.rw b{font-weight:600;display:block;font-size:13.5px}
+.rw .e{display:block;color:var(--mute);font-size:12.5px;text-wrap:balance}
+.rw[aria-pressed="true"]{background:var(--sel)}
+.rw[aria-pressed="true"]::before{content:"";position:absolute;left:0;top:9px;bottom:9px;width:3px;border-radius:0 3px 3px 0;background:var(--acc)}
+.rw time{align-self:center;height:20px;padding:0 8px;border-radius:99px;background:var(--chip);color:var(--chip-ink);font-size:11.5px;font-weight:600;white-space:nowrap;display:inline-grid;place-items:center}
+.alm{grid-template-areas:"ic nm tm" "ic ms ms";gap:0 10px;min-height:52px;align-content:center}
+.alm .aic{grid-area:ic;align-self:center}.alm b{grid-area:nm;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.alm time{grid-area:tm}.alm .e{grid-area:ms}
+/* en pantallas anchas la lista de alarmas tiene alto fijo, así una alarma nueva no mueve el resto de la pantalla; si hay más, se desliza */
+.all{height:126px;overflow:auto;display:flex;flex-direction:column}
+.all>*{flex:none}.all>.empty{flex:1}
+.fbl b,.fbl .e{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dotst{width:9px;height:9px;border-radius:50%;background:currentColor;flex:none;margin:0 2px}
+.dotst.ok{color:var(--ok)}.dotst.warn{color:var(--warn)}.dotst.down{color:var(--down)}
+.dotst.ms{animation:ring 1s ease-in-out infinite}
+@keyframes ring{0%,100%{box-shadow:0 0 0 2px var(--panel),0 0 0 3.5px currentColor}50%{box-shadow:0 0 0 2px var(--panel),0 0 0 3.5px transparent}}
+.rw[aria-pressed="true"] .dotst.ms{animation-name:ring2}
+@keyframes ring2{0%,100%{box-shadow:0 0 0 2px var(--sel),0 0 0 3.5px currentColor}50%{box-shadow:0 0 0 2px var(--sel),0 0 0 3.5px transparent}}
+.msx{color:var(--acc2);font-weight:500}
+.chip{height:22px;padding:0 9px;border-radius:99px;font-size:12px;font-weight:600;display:inline-grid;place-items:center;white-space:nowrap;background:var(--chip);color:var(--chip-ink);transition:background .2s,color .2s}
+.chip.warn{background:var(--warn-bg);color:var(--warn-ink)}
+.chip.down{background:var(--down-bg);color:var(--down-ink)}
+.aic{width:28px;height:28px;border-radius:9px;display:grid;place-items:center;flex:none;background:var(--ok-bg);color:var(--ok-ink)}
+.aic.down{background:var(--down-bg);color:var(--down-ink)}
+.aic.warn{background:var(--warn-bg);color:var(--warn-ink)}
+.fresh{animation:in .4s ease-out}
+@keyframes in{from{opacity:0;transform:translateY(-6px)}}
+.empty{display:flex;align-items:center;gap:10px;padding:10px 14px 13px;color:var(--mute);border-top:1px solid var(--row);text-wrap:balance}
+.log{flex:1 1 0;min-height:150px}
+.log ol{list-style:none;padding:0;overflow:auto;flex:1 1 0;min-height:0;border-top:1px solid var(--row)}
+.log li{display:grid;grid-template-columns:auto auto minmax(0,1fr);gap:9px;padding:7px 14px;align-items:start;font-size:13px}
+.log li+li{border-top:1px solid var(--row)}
+.log li>span{text-wrap:pretty}
+.log li:last-child{padding-bottom:22px}
+.log ol::after{content:"";display:block;position:sticky;bottom:0;height:22px;margin-top:-22px;background:linear-gradient(transparent,var(--panel));pointer-events:none}
+.log time{color:var(--mute);font-size:12px;padding-top:1.5px}
+.log .ic{width:14px;height:14px;margin-top:2.5px;color:var(--dead)}
+.log .crit .ic{color:var(--down)}.log .warn .ic{color:var(--warn)}.log .ok .ic{color:var(--ok)}
+.log .cyc span{color:var(--mute)}
+/* barra de desplazamiento del registro y de las alarmas: solo una línea fina, sin flechas ni fondo, de punta a punta de la lista.
+   En el registro el lugar de la barra queda siempre reservado dentro del margen derecho, así el texto no se corre cuando aparece */
+@supports selector(::-webkit-scrollbar){
+ .log ol{overflow-y:scroll}
+ .log li{padding-right:4px}
+ .log ol::-webkit-scrollbar,.all::-webkit-scrollbar{width:10px}
+ .log ol::-webkit-scrollbar-track,.all::-webkit-scrollbar-track{background:transparent}
+ .log ol::-webkit-scrollbar-thumb,.all::-webkit-scrollbar-thumb{background:var(--sb);background-clip:content-box;border:solid transparent;border-width:0 3px;border-radius:99px;min-height:28px}
+ .log ol::-webkit-scrollbar-thumb:hover,.all::-webkit-scrollbar-thumb:hover,.log ol::-webkit-scrollbar-thumb:active,.all::-webkit-scrollbar-thumb:active{background-color:var(--sb-h)}
+ .log ol::-webkit-scrollbar-button,.all::-webkit-scrollbar-button{display:none;width:0;height:0}
+ .log ol::-webkit-scrollbar-corner,.all::-webkit-scrollbar-corner{background:transparent}
+}
+@supports not selector(::-webkit-scrollbar){.log ol,.all{scrollbar-width:thin;scrollbar-color:var(--sb) transparent}}
+
+/* ---------- traza ---------- */
+.trace{grid-area:trace}
+.trace .ph{flex-wrap:nowrap}
+.trace h2{white-space:nowrap}
+.trace .hint{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tbody{display:grid;grid-template-columns:minmax(0,1fr) 176px;gap:10px 16px;padding:2px 14px 13px}
+.cht{display:grid;grid-template-columns:38px minmax(0,1fr);grid-template-rows:minmax(var(--h,150px),1fr) auto;font-size:11px;font-variant-numeric:tabular-nums;color:var(--mute);min-width:0}
+.cy{position:relative}
+.cy span{position:absolute;right:7px;transform:translateY(-50%);white-space:nowrap}
+.cp{position:relative;min-width:0;cursor:crosshair;touch-action:pan-y}
+.cp>svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.cp .gl{stroke:var(--c-grid);stroke-width:1px}
+.c-ref,.c-cur{fill:none;stroke-linejoin:round;stroke-linecap:round}
+.c-ref{stroke:var(--c-ref);stroke-width:3.5px}
+.c-cur{stroke:var(--acc);stroke-width:1.6px}
+.cx{grid-column:2;display:flex;justify-content:space-between;padding-top:5px}
+.mk{position:absolute;top:0;bottom:0;border-left:1.5px dashed var(--mkc)}
+.mk b{position:absolute;top:0;left:-1.5px;font-weight:700;font-style:normal;font-size:11px;background:var(--mkc);color:var(--mki);padding:1px 7px;border-radius:0 7px 7px 0;white-space:nowrap}
+.mk.r b{left:auto;right:0;border-radius:7px 0 0 7px}
+.mk.down{--mkc:var(--down);--mki:var(--on-down)}.mk.warn{--mkc:var(--warn);--mki:var(--on-warn)}
+.sw{position:absolute;top:0;bottom:0;right:0;background:var(--c-mask);border-left:2px solid var(--acc)}
+.rd{position:absolute;top:0;bottom:0;width:1px;background:var(--ink2);pointer-events:none}
+.rd i{position:absolute;left:-4px;width:9px;height:9px;border-radius:50%;background:var(--acc);border:2px solid var(--panel);transform:translateY(-50%)}
+.rdl{position:absolute;bottom:4px;transform:translateX(-50%);background:var(--pri);color:var(--pri-ink);font-size:11.5px;font-weight:500;padding:3px 8px;border-radius:7px;white-space:nowrap;pointer-events:none;display:flex;gap:9px;box-shadow:var(--sh2)}
+.rdl.l{transform:translateX(6px)}.rdl.r{transform:translateX(calc(-100% - 6px))}
+.rdl b{font-weight:700}
+.stats{display:grid;gap:9px;align-content:center;border-left:1px solid var(--row);padding-left:16px}
+.stat span{display:block;color:var(--mute);font-size:12px}
+.stat b{font-weight:600;font-size:14.5px;display:block}
+.stat em{font-style:normal;font-weight:600;font-size:12.5px;color:var(--warn-ink);background:var(--warn-bg);border-radius:6px;padding:1px 6px;margin-left:4px}
+.note{grid-column:1/-1;display:flex;gap:10px;align-items:flex-start;padding:9px 12px;border-radius:10px;background:var(--chip);color:var(--ink2);font-size:13px;transition:background .2s,color .2s}
+.note .ic{margin-top:1.5px}
+.note.down{background:var(--down-bg);color:var(--down-ink)}
+.note.warn{background:var(--warn-bg);color:var(--warn-ink)}
+.note b{font-weight:700}
+.parts{display:flex;flex-wrap:wrap;gap:1px 16px;max-height:1.45em;overflow:hidden}
+
+/* ---------- pantallas grandes ---------- */
+@media (min-width:1500px){
+ .tb{padding:0 24px}.grid{padding:16px 24px 20px;gap:16px}.right,.side{gap:16px}
+ .cht{--h:176px}
+}
+@media (min-width:1900px){.grid{grid-template-columns:minmax(0,1fr) 440px}}
+@media (min-width:2400px){.grid{grid-template-columns:minmax(0,1fr) 500px}.cht{--h:210px}}
+/* ---------- notebook: pantalla ancha y baja, todo un poco más compacto para que entre sin scroll ---------- */
+@media (min-width:960px) and (max-height:788px){
+ .grid{grid-template-rows:minmax(264px,1fr) auto}
+ .mw{min-height:200px}
+ .fbl .rw{padding-block:4px}
+ .cht{--h:120px}
+ .tbody{grid-template-columns:minmax(0,1fr) 268px}
+ .stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 14px}
+ .log{min-height:112px}
+}
+/* notebook chica, o la demo vista dentro de otra página: un escalón más justo */
+@media (min-width:960px) and (max-height:727px){
+ .grid{padding-top:10px;padding-bottom:12px;gap:10px}
+ .right,.side{gap:10px}
+ .all{height:104px}
+ .alm{min-height:46px;padding-block:4px}
+}
+/* ---------- pantallas medianas, tablet parada y panel lateral: el mapa a todo el ancho, debajo alarmas y registro junto a las fibras ---------- */
+@media (max-width:959px),(max-width:1180px) and (orientation:portrait){
+ .grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:auto auto minmax(150px,1fr) auto;grid-template-areas:"map map" "al fb" "log fb" "trace trace";flex:none}
+ .right,.side{display:contents}
+ .pnl.al{grid-area:al}.fb{grid-area:fb}
+ .log{grid-area:log;flex:none;min-height:0}
+ .mb{flex:none}
+ .mw{min-height:0;aspect-ratio:8/5;max-height:420px;flex:none}
+ .all{height:auto;overflow:visible}
+ .parts{max-height:none}
+ .rw{padding:8px 14px}
+ .hint{display:none}
+}
+/* ---------- celular: una sola columna ---------- */
+@media (max-width:640px){
+ body{font-size:14.5px}
+ .tb{padding:0 12px}
+ .grid{grid-template-columns:minmax(0,1fr);grid-template-rows:auto;grid-template-areas:"map" "al" "fb" "trace" "log";padding:10px 12px 14px;gap:10px}
+ .mb{padding:0 8px}
+ .mact{right:18px}
+ .mw{aspect-ratio:4/3;max-height:none}
+ .mlg{position:static;max-width:none;border:0;border-radius:0;background:none;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none;padding:9px 6px 10px;gap:4px 12px}
+ .mlg .p-lg{display:none}.mlg .p-sm{display:inline}
+ .rw{padding:10px 14px}
+ .md{display:none}
+ .log ol{max-height:260px;flex:none}
+ .trace .ph{flex-wrap:wrap}
+ .tbody{grid-template-columns:minmax(0,1fr)}
+ .cht{--h:140px}
+ .stats{grid-template-columns:repeat(2,minmax(0,1fr));border-left:0;padding-left:0;border-top:1px solid var(--row);padding-top:11px;gap:10px 16px}
+ .end{gap:9px;font-size:12px}
+}
+@media (max-width:359px){.mlg{font-size:11.5px;gap:4px 8px;padding-inline:4px}.sbt .s1{display:none}.sbt .s2{display:inline}}
+/* ---------- celular acostado: poca altura. La barra de arriba no queda fija, y mapa y fibras van lado a lado ---------- */
+@media (max-height:480px){.tb{position:static}}
+@media (max-height:480px) and (min-width:641px){
+ .grid{grid-template-columns:minmax(0,1fr) minmax(0,.24fr) minmax(290px,.76fr);grid-template-rows:auto;grid-template-areas:"map map fb" "trace trace trace" "al log log";flex:none}
+ .right,.side{display:contents}
+ .pnl.al{grid-area:al}.fb{grid-area:fb}
+ .all{height:auto;overflow:visible}
+ .parts{max-height:none}
+ .md{display:none}
+ .tbody{grid-template-columns:minmax(0,1fr) 268px}
+ .stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 14px}
+ .log{grid-area:log;flex:none;min-height:190px}
+ .mb{flex:1;padding:0 8px}
+ .mact{right:18px}
+ .mw{flex:1;aspect-ratio:auto;max-height:none;min-height:0}
+ .mlg{position:static;max-width:none;border:0;border-radius:0;background:none;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none;padding:7px 6px 8px;gap:4px 12px}
+ .mlg .p-lg{display:none}.mlg .p-sm{display:inline}
+ .rw{padding:5px 14px}
+ .hint{display:none}
+ .cht{--h:120px}
+}
+@media (max-height:480px) and (max-width:640px){
+ .mw{max-height:calc(100vh - 70px);max-height:calc(100dvh - 70px)}
+}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+/* ---------- utilidades ---------- */
+const rnd=(a,b)=>a+Math.random()*(b-a);
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const f=(v,d=1)=>v.toFixed(d).replace('.',',').replace('-','−');
+const hms=t=>new Date(t).toTimeString().slice(0,8);
+const ago=t=>{const s=Math.max(0,Math.round((Date.now()-t)/1000));return s<60?s+' s':s<3600?Math.floor(s/60)+' min':Math.floor(s/3600)+' h'};
+const RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const IC={
+ user:'<circle cx="8" cy="5.7" r="2.7"/><path d="M2.8 13.6c.7-2.5 2.7-3.8 5.2-3.8s4.5 1.3 5.2 3.8"/>',
+ check:'<path d="M3.2 8.4l3.1 3.1 6.5-7"/>',
+ warn:'<path d="M8 2.6l6 10.4H2z"/><path d="M8 6.6v3.1M8 11.5v.2"/>',
+ cut:'<circle cx="8" cy="8" r="5.8"/><path d="M5.9 5.9l4.2 4.2M10.1 5.9l-4.2 4.2"/>',
+ dot:'<circle cx="8" cy="8" r="2.2" fill="currentColor" stroke="none"/>',
+ cyc:'<path d="M3 8a5 5 0 0 1 8.6-3.5M13 8a5 5 0 0 1-8.6 3.5"/><path d="M11.8 1.8v2.9H8.9M4.2 14.2v-2.9h2.9"/>'};
+const ic=n=>`<svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[n]}</svg>`;
+
+/* ---------- red simulada ---------- */
+/* cada fibra se mide desde la sonda del nodo donde empieza (o); los largos acompañan las distancias del mapa */
+const FIB=[
+ {n:'Troncal Pilar–Escobar',km:18.4,cl:412,o:'Central Pilar'},
+ {n:'Anillo Tigre Norte',km:15.7,cl:655,o:'Garín'},
+ {n:'Troncal Campana',km:36.8,cl:298,o:'Central Pilar'},
+ {n:'Acceso Del Viso',km:11.6,cl:187,o:'Central Pilar'},
+ {n:'Anillo Zárate',km:12.9,cl:341,o:'Campana'},
+ {n:'Acceso Garín',km:8.3,cl:226,o:'Garín'}];
+const S={fib:2,tip:null,cx:null,menu:false,mw:{w:640,h:360},ko:[],mk:''};
+const stOf=l=>l.ev?(l.ev.type==='cut'?'down':'warn'):'ok';
+const stName={ok:'Normal',warn:'Atención',down:'Sin señal'};
+
+/* traza: nivel de señal devuelta según la distancia; e es la falla, si hay */
+const hsh=x=>{const z=Math.sin(x*91.7)*43758.5453;return z-Math.floor(z)-.5};
+function otdr(l,x,e){let y=-1.5-.22*x;[.2,.42,.63,.85].forEach((k,i)=>{const p=k*l.km;if(x>p)y-=[.08,.3,.1,.15][i];if(i===1&&Math.abs(x-p)<l.km*.009)y+=1.6});
+ if(e&&e.type==='bend'&&x>e.km)y-=e.loss;
+ if(x>l.km)y=x-l.km<l.km*.014?y+3.5:-17.2+hsh(x)*2.2;
+ if(e&&e.type==='cut'&&x>e.km)y=x-e.km<l.km*.014?-1.5-.22*e.km+2.6:-17.2+hsh(x*1.7)*2.2;
+ return Math.max(y,-18.6)}
+const NP=220;
+const mkTrace=(l,e,noise)=>Array.from({length:NP},(_,i)=>otdr(l,i/(NP-1)*l.km*1.12,e)+(noise?rnd(-.07,.07):0));
+const lossRef=l=>.22*l.km+1.23;
+const lossNow=l=>lossRef(l)+(l.ev&&l.ev.type==='bend'?l.ev.loss:0)+rnd(-.04,.04);
+const cam=km=>{const n=Math.round(km/1.1),d=Math.round(Math.abs(km-n*1.1)*100)*10,c=`<span class="nw">C-${n}</span>`;return n<1?`a ${Math.round(km*100)*10} m de la sonda`:d?`a ${d} m de la cámara ${c}`:`junto a la cámara ${c}`};
+const cap=s=>s[0].toUpperCase()+s.slice(1);
+const rk=l=>+(l.km*rnd(.18,.82)).toFixed(1);
+
+const T0=Date.now();
+FIB[5].ev={type:'bend',km:4.2,loss:2.4,t0:T0-14*60e3,td:T0-14*60e3+3000,det:true};
+FIB.forEach((l,i)=>{l.ref=mkTrace(l,null,false);l.cur=mkTrace(l,l.ev,true);l.next=l.cur;l.loss=lossNow(l);l.tm=T0-(6-i)*2000});
+let LOG=[];
+function log(k,msg,t=Date.now()){const i=LOG.findIndex(x=>x.t<=t);LOG.splice(i<0?LOG.length:i,0,{k,msg,t});if(LOG.length>40)LOG.length=40}
+log('info','Anillo Zárate: referencia actualizada tras el mantenimiento',T0-125*60e3);
+log('crit',`Troncal Pilar–Escobar: corte ubicado a 7,9 km, ${cam(7.9)}`,T0-58*60e3);
+log('ok','Troncal Pilar–Escobar: reparada, la traza coincide con la referencia',T0-52*60e3);
+log('warn',`Acceso Garín: pérdida nueva de 2,4 dB a 4,2 km, ${cam(4.2)}`,T0-14*60e3);
+
+/* ciclo de medición: se mide una fibra por vez; una falla pide una medición urgente */
+const M={i:0,c:0,t0:T0,dur:2000};
+function startMeas(i,urgent){M.i=i;M.t0=Date.now();M.dur=urgent?3000:2000;FIB[i].next=mkTrace(FIB[i],FIB[i].ev,true)}
+function finishMeas(){const l=FIB[M.i],e=l.ev,now=Date.now();l.cur=l.next;l.tm=now;l.loss=lossNow(l);
+ if(e&&!e.det){e.det=true;e.td=now;log(e.type==='cut'?'crit':'warn',e.type==='cut'?`${l.n}: corte ubicado a ${f(e.km)} km, ${cam(e.km)}`:`${l.n}: pérdida nueva de ${f(e.loss)} dB a ${f(e.km)} km, ${cam(e.km)}`)}
+ if(l.fix){l.fix=false;log('ok',`${l.n}: reparada, la traza coincide con la referencia`)}
+ const pend=FIB.findIndex(x=>(x.ev&&!x.ev.det)||x.fix);
+ if(pend>=0){startMeas(pend,true);return}
+ M.c=(M.c+1)%FIB.length;
+ if(M.c===0){const q=LOG[0];if(q&&q.k==='cyc'){q.n++;q.t=now;q.msg=`Últimos ${q.n} ciclos de medición sin cambios`}else{log('cyc','Ciclo de medición completo, 6 fibras medidas');LOG[0].n=1}}
+ startMeas(M.c,false)}
+function act(what){const l=FIB[S.fib];
+ if(what==='fix'){if(!l.ev)return;l.ev=null;l.fix=true;log('info',`${l.n}: reparación informada, se pide una medición de control`)}
+ else{if(l.ev)return;l.fix=false;
+  if(what==='cut'){l.ev={type:'cut',km:rk(l),t0:Date.now(),det:false};log('crit',`${l.n}: sin señal, se lanza una medición para ubicar el corte`)}
+  else{l.ev={type:'bend',km:rk(l),loss:+rnd(2,3.5).toFixed(1),t0:Date.now(),det:false};log('warn',`${l.n}: la potencia cayó ${f(l.ev.loss)} dB, se lanza una medición`)}}
+ startMeas(S.fib,true);draw()}
+function alarms(){return FIB.map((l,i)=>{const e=l.ev;if(!e)return null;
+  return e.type==='cut'?{i,sev:2,t:e.t0,msg:e.det?`Corte a ${f(e.km)} km de ${l.o}`:'Sin señal. Midiendo para ubicar el corte…'}
+   :{i,sev:1,t:e.t0,msg:e.det?`Pérdida de ${f(e.loss)} dB a ${f(e.km)} km de ${l.o}`:`La potencia cayó ${f(e.loss)} dB. Midiendo para ubicar el punto…`}})
+  .filter(Boolean).sort((a,b)=>b.sev-a.sev||b.t-a.t)}
+
+/* ---------- dibujo ---------- */
+function pth(d,w,h,mn,mx){let s='';const n=d.length;for(let i=0;i<n;i++)s+=(i?'L':'M')+(i/(n-1)*w).toFixed(1)+' '+(h-(clamp(d[i],mn,mx)-mn)/(mx-mn)*h).toFixed(1);return s}
+function chart(o){const W=300,Hh=100,mn=o.min,mx=o.max,Y=v=>Hh-(clamp(v,mn,mx)-mn)/(mx-mn)*Hh,ne='vector-effect="non-scaling-stroke"';
+ const g=o.yt.map(v=>`<line class="gl" x1="0" x2="${W}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}" ${ne}/>`).join('');
+ const ser=o.s.map(s=>`<path class="${s.k}" d="${pth(s.d,W,Hh,mn,mx)}" ${ne}/>`).join('');
+ const mk=(o.marks||[]).map(m=>`<i class="mk ${m.k}${m.x>.75?' r':''}" style="left:${(m.x*100).toFixed(2)}%"><b>${m.t}</b></i>`).join('');
+ const sw=o.sweep!=null?`<i class="sw" id="sweep" style="left:${(o.sweep*100).toFixed(1)}%"></i>`:'';
+ const rd=o.rd?`<i class="rd" style="left:${(o.rd.x*100).toFixed(2)}%"><i style="top:${Y(o.rd.v).toFixed(1)}%"></i></i><span class="rdl${o.rd.x<.22?' l':o.rd.x>.78?' r':''}" style="left:${(o.rd.x*100).toFixed(2)}%">${o.rd.t}</span>`:'';
+ return `<div class="cht"><div class="cy">${o.yt.map(v=>`<span style="top:${Y(v).toFixed(1)}%">${o.yf(v)}</span>`).join('')}</div><div class="cp"><svg viewBox="0 0 ${W} ${Hh}" preserveAspectRatio="none" role="img" aria-label="${o.alt}">${g}${ser}</svg>${mk}${sw}${rd}</div><div class="cx">${o.xl.map(x=>`<span>${x}</span>`).join('')}</div></div>`}
+
+/* Mapa esquemático del norte del Gran Buenos Aires. Las posiciones están en una grilla propia y se ajustan al tamaño
+   real del panel: la geografía se escala, y los textos y marcadores quedan siempre en tamaño de lectura. */
+const NODE={P:[127,197],E:[200,144],T:[347,178],C:[93,58],Z:[47,24],V:[207,192],G:[252,174]};
+const ROUTE=[[NODE.P,[160,172],NODE.E],[NODE.G,[298,166],NODE.T],[NODE.P,[112,150],[104,100],NODE.C],[NODE.P,[168,204],NODE.V],[NODE.C,[72,44],NODE.Z],[NODE.G,NODE.V]];
+const PROBE={P:1,G:1,C:1};
+/* nombre de cada nodo y dónde conviene ponerlo, en orden de preferencia (B abajo, T arriba, R derecha, L izquierda) */
+const NLAB=[['P','Central Pilar','B BL BR L R T TL TR'],['E','Escobar','T TR R TL L B BR BL'],['T','Tigre','T R TR B BR L TL BL'],['C','Campana','R TR BR L T B TL BL'],['Z','Zárate','R TR T BR B L TL BL'],['V','Del Viso','B BR BL R T L TR TL'],['G','Garín','TR T TL R L B BR BL']];
+const RIV=[[-1740,-1210],[-420,-330],[-300,-250],[-170,-150],[-6,-44],[70,4],[150,70],[215,118],[280,166],[330,150],[410,158],[490,166],[600,186],[820,230],[2360,538]];
+const ROADS=[['RN 9',[300,186],[[2260,542],[820,270],[640,236],[400,198],[300,186],[252,167],[200,152],[140,102],[93,66],[47,32],[20,12],[-8,-10],[-160,-128],[-420,-320],[-1720,-1280]]],
+ ['RN 8',[70,217],[[2380,1568],[820,560],[560,392],[400,286],[330,240],[207,200],[127,205],[40,224],[0,232],[-160,268],[-420,330],[-1720,640]]]];
+const BOX=[47,24,300,173];
+const plen=p=>{let t=0;for(let i=1;i<p.length;i++)t+=Math.hypot(p[i][0]-p[i-1][0],p[i][1]-p[i-1][1]);return t};
+function along(p,fr){const seg=[];let tot=0;for(let i=1;i<p.length;i++){const d=Math.hypot(p[i][0]-p[i-1][0],p[i][1]-p[i-1][1]);seg.push(d);tot+=d}
+ let t=fr*tot;for(let i=0;i<seg.length;i++){if(t<=seg[i]||i===seg.length-1){const k=clamp(t/seg[i],0,1);return[+(p[i][0]+(p[i+1][0]-p[i][0])*k).toFixed(2),+(p[i][1]+(p[i+1][1]-p[i][1])*k).toFixed(2),i]}t-=seg[i]}}
+const pulseAt=()=>along(ROUTE[M.i],((Date.now()-M.t0)/1000)%1);
+/* ancho real de un texto, para que las etiquetas no se pisen */
+const cvx=document.createElement('canvas').getContext('2d'),TW=new Map();
+const tw=(t,wt,fs)=>{const k=wt+'|'+fs+'|'+t;let v=TW.get(k);if(v==null){cvx.font=`${wt} ${fs}px Figtree,system-ui,sans-serif`;v=cvx.measureText(t).width;TW.set(k,v)}return v};
+const n1=v=>+v.toFixed(1);
+/* cada etiqueta prueba varias posiciones alrededor de su punto y se queda con la que menos tapa */
+const hit=(a,b)=>a[0]<b[0]+b[2]-.8&&a[0]+a[2]>b[0]+.8&&a[1]<b[1]+b[3]-.8&&a[1]+a[3]>b[1]+.8;
+function fitBox(c,w,h,obs,W,H){let best=null,bs=1e9;
+ for(const o of c){const r=[o[0],o[1],w,h];if(r[0]<3||r[0]+w>W-3||r[1]<3||r[1]+h>H-3)continue;
+  let n=0;for(const x of obs)if(hit(r,x))n+=x[4];
+  if(n<bs){bs=n;best=r}}
+ if(best)best.n=bs;return best}
+/* encuadre: el tendido se agranda todo lo que entra en el panel. Sobre el mapa van las referencias y los botones (KO): busca el tamaño
+   más grande en el que ningún nodo ni tramo quede debajo, primero corriéndose de lugar y, si no alcanza, achicándose */
+const FITP=[...Object.values(NODE).map(q=>[q,9]),...ROUTE.flatMap(r=>{const n=Math.ceil(plen(r)/2);return Array.from({length:n+1},(_,j)=>[along(r,j/n),3])})];
+function fitMap(W,H,KO){const pl=30,pr=36,pt=28,pb=38,s0=clamp(Math.min((W-pl-pr)/BOX[2],(H-pt-pb)/BOX[3]),.45,4.2);
+ const at=(s,ax,ay)=>({s,ox:pl+(W-pl-pr-BOX[2]*s)*ax-BOX[0]*s,oy:pt+(H-pt-pb-BOX[3]*s)*ay-BOX[1]*s});
+ if(!KO.length)return at(s0,.5,.5);
+ const R=KO.map(K=>[K[0]-8,K[1]-8,K[0]+K[2]+8,K[1]+K[3]+8]),inK=(xa,ya,xb,yb)=>R.some(r=>xb>r[0]&&xa<r[2]&&yb>r[1]&&ya<r[3]);
+ const clear=f=>{for(const [q,m] of FITP){const x=f.ox+q[0]*f.s,y=f.oy+q[1]*f.s;if(inK(x-m,y-m,x+m,y+m))return false}
+  const px=f.ox+NODE.P[0]*f.s,py=f.oy+NODE.P[1]*f.s,zx=f.ox+NODE.Z[0]*f.s,zy=f.oy+NODE.Z[1]*f.s;
+  return !inK(px-46,py+6,px+46,py+32)&&!inK(zx+6,zy-9,zx+56,zy+9)};   /* lugar para los nombres de Central Pilar (abajo) y Zárate (al costado) */
+ const A=[[.5,.5],[.6,.5],[.7,.5],[.8,.5],[.9,.5],[1,.5],[.5,.35],[.5,.2],[.5,0],[.5,.65],[.5,.8],[.5,1],[.75,.25],[1,.25],[.75,0],[1,0],[.75,.75],[1,1],[.25,.75],[0,1],[.25,.5],[0,.5]];
+ for(let s=s0;s>=s0*.5;s*=.975)for(const [ax,ay] of A){const f=at(s,ax,ay);if(clear(f))return f}
+ return at(s0*.5,.5,.5)}
+let LAY=null,FE=0;
+function layout(W,H,KO){const key=W+'x'+H+'/'+FE+'/'+KO.join(';');if(LAY&&LAY.key===key)return LAY;
+ const {s,ox,oy}=fitMap(W,H,KO);
+ const fs=+clamp(10.2+.85*s,11,14).toFixed(2),k=fs/11;
+ const pj=q=>[n1(ox+q[0]*s),n1(oy+q[1]*s)];
+ const obs=[];
+ KO.forEach(K=>obs.push([K[0]-4,K[1]-4,K[2]+8,K[3]+8,1000]));   /* nada puede quedar debajo de las referencias ni de los botones */
+ for(const kx in NODE){const q=pj(NODE[kx]),r=(kx==='P'?6.5:PROBE[kx]?5:4)*k+1;obs.push([q[0]-r,q[1]-r,2*r,2*r,100])}
+ ROUTE.forEach(rt=>{const n=Math.max(4,Math.round(plen(rt)*s/7));for(let j=0;j<=n;j++){const q=pj(along(rt,j/n));obs.push([q[0]-3,q[1]-3,6,6,1])}});
+ const lab=NLAB.map(([kx,name,ord])=>{const q=pj(NODE[kx]),w=tw(name,kx==='P'?700:500,fs)+2,h=fs+3,g=(kx==='P'?6.5:PROBE[kx]?5:4)*k+4,d=g*.8;
+  const C={R:[q[0]+g,q[1]-h/2],L:[q[0]-g-w,q[1]-h/2],T:[q[0]-w/2,q[1]-g-h],B:[q[0]-w/2,q[1]+g],TR:[q[0]+d,q[1]-d-h],TL:[q[0]-d-w,q[1]-d-h],BR:[q[0]+d,q[1]+d],BL:[q[0]-d-w,q[1]+d]};
+  const c=ord.split(' ').map(x=>C[x]),r=fitBox(c,w,h,obs,W,H)||[C.R[0],C.R[1],w,h];obs.push([...r,100,kx]);return{kx,name,r,c}});
+ const base=obs.filter(x=>!x[5]);
+ /* fondo: delta, río y rutas, dibujados de más para llenar cualquier proporción */
+ const rv=RIV.map(pj),rd=`M${rv[0]}L${rv[1]}C${rv[2]} ${rv[3]} ${rv[4]}C${rv[5]} ${rv[6]} ${rv[7]}C${rv[8]} ${rv[9]} ${rv[10]}C${rv[11]} ${rv[12]} ${rv[13]}L${rv[14]}`,wc=pj([292,113]);
+ let bg=`<rect class="m-land" width="${W}" height="${H}"/><path class="m-delta" d="${rd}L${pj([2360,-1400])}L${pj([-1740,-1400])}Z"/><path class="m-river" d="${rd}"/>`;
+ bg+=ROADS.map(r=>`<polyline class="m-road" points="${r[2].map(q=>pj(q).join(',')).join(' ')}"/>`).join('');
+ bg+=`<text class="m-wl" x="${wc[0]}" y="${wc[1]}" text-anchor="middle" transform="rotate(22 ${wc[0]} ${wc[1]})">Paraná de las Palmas</text>`;
+ /* el nombre de cada ruta va sobre un tramo que se vea y no tape nada */
+ bg+=ROADS.map(([name,pref,pts])=>{const w=tw(name,400,fs-2)+24,h=fs+8,pp=pj(pref),inner=pts.slice(1,-1),c=[];
+  for(let j=0;j<=120;j++){const q=pj(along(inner,j/120)),d=Math.hypot(q[0]-pp[0],q[1]-pp[1]);c.push([q[0]-w/2,q[1]+1,d],[q[0]-w/2,q[1]-1-h,d+1])}
+  c.sort((x,y)=>x[2]-y[2]);const r=fitBox(c,w,h,obs,W,H);if(!r)return'';const o=[r[0]+10,r[1]+4,w-20,h-8,3];obs.push(o);base.push(o);
+  return `<text class="m-rl" x="${n1(r[0]+w/2)}" y="${n1(r[1]+h/2+(fs-2)*.35)}" text-anchor="middle">${name}</text>`}).join('');
+ return LAY={key,W,H,s,ox,oy,fs,k,pj,obs,base,lab,bg}}
+/* carteles de falla: cada uno prueba varias posiciones alrededor de su punto, empezando por la falla más nueva.
+   Si la mejor cae sobre el nombre de un nodo y ese nombre tiene otro lugar libre, el nombre se corre.
+   Si en un mapa chico ya no queda lugar limpio, las fallas más viejas quedan solo con su punto: el detalle está en la lista de alarmas */
+let PIN=null;
+function pinLayout(L,ev){const key=L.key+'|'+ev.map(x=>x.i+x.e.type+x.e.km+(x.e.loss||'')).join(';');if(PIN&&PIN.key===key)return PIN;
+ const {k,fs}=L,lr=L.lab.map(x=>x.r),dots=ev.map(x=>[x.q[0]-8*k,x.q[1]-8*k,16*k,16*k,100]),pb=[];
+ const cost=(r,o)=>{let n=0;for(const x of o)if(hit(r,x))n+=x[4];return n};
+ const inb=r=>r[0]>=3&&r[0]+r[2]<=L.W-3&&r[1]>=3&&r[1]+r[3]<=L.H-3;
+ const alt=(i,r,hard)=>{const x=L.lab[i];return fitBox(x.c,x.r[2],x.r[3],[...hard,[...r,100],...lr.filter((_,j)=>j!==i).map(q=>[...q,100])],L.W,L.H)};
+ ev.forEach((x,ix)=>{const tx=x.e.type==='cut'?`Corte a ${f(x.e.km)} km`:`−${f(x.e.loss)} dB`,w=n1(tw(tx,700,fs)+16),h=n1(fs+8),g=10*k,[x0,y0]=x.q;
+  const hard=[...L.base,...dots,...pb.map(q=>[...q,100])];
+  const C=[[x0-w-g,y0-h/2],[x0+g,y0-h/2],[x0-w/2,y0-h-g-2],[x0-w/2,y0+g+2],[x0-w-g*.6,y0-h-g*.9],[x0+g*.6,y0-h-g*.9],[x0-w-g*.6,y0+g*.9],[x0+g*.6,y0+g*.9],
+   [x0-w-g*.6,y0-h-g*1.9],[x0+g*.6,y0-h-g*1.9],[x0-w-g*.6,y0+g*1.9],[x0+g*.6,y0+g*1.9],[x0-w-g*2.2,y0-h/2],[x0+g*2.2,y0-h/2],[x0-w/2,y0-h-g*2.2],[x0-w/2,y0+g*2.2],
+   [x0-w-g*.6,y0+g*3],[x0+g*.6,y0+g*3],[x0-w/2,y0+g*3.4],[x0-w-g*1.6,y0+g*1.4],[x0+g*1.6,y0+g*1.4],[x0-w-g*.6,y0-h-g*3],[x0+g*.6,y0-h-g*3]];
+  let best=null,bs=1e9,bm=[];
+  for(const c of C){const r=[c[0],c[1],w,h];if(!inb(r))continue;let n=cost(r,hard);const mv=[];
+   lr.forEach((q,i)=>{if(!hit(r,q))return;const a=n<100?alt(i,r,hard):null;if(a&&a.n<100){n+=a.n+6;mv.push([i,a])}else n+=100});
+   if(n<bs){bs=n;best=r;bm=mv}}
+  if(!best)best=[x0+g,y0-h/2,w,h];
+  if(ix&&bs>=100)return;
+  bm.forEach(([i,a])=>lr[i]=a);pb.push(best);Object.assign(x,{r:best,tx,w,h})});
+ return PIN={key,lr,ev}}
+function mapSvg(now){const L=layout(S.mw.w,S.mw.h,S.ko),{k,fs,pj}=L,pl=p=>p.map(q=>pj(q).join(',')).join(' ');
+ const PL=pinLayout(L,FIB.map((l,i)=>l.ev&&l.ev.det?{i,e:l.ev,q:pj(along(ROUTE[i],l.ev.km/l.km))}:null).filter(Boolean).sort((x,y)=>y.e.t0-x.e.t0)),lr=PL.lr;
+ const pins=PL.ev.map(x=>{const c=x.e.type==='cut'?'down':'warn',{r,w,h,tx}=x,[x0,y0]=x.q;
+  return `<g class="rt pg${now-x.e.td<900?' fresh':''}" data-fib="${x.i}"><circle class="pin pin-${c}" cx="${x0}" cy="${y0}" r="${n1(9*k)}"/><circle class="pin-c pin-${c}" cx="${x0}" cy="${y0}" r="${n1(4.75*k)}"/>${r?`<rect class="pin-b pin-${c}" x="${n1(r[0])}" y="${n1(r[1])}" width="${w}" height="${h}" rx="${n1(h/2)}"/><text class="pin-t ${c}" x="${n1(r[0]+w/2)}" y="${n1(r[1]+h/2+fs*.35)}" text-anchor="middle">${tx}</text>`:''}</g>`}).reverse().join('');
+ const routes=FIB.map((l,i)=>{const p=ROUTE[i],sel=i===S.fib,e=l.ev,s=stOf(l);let a=p,b=[],cls='';
+  if(e&&e.type==='cut'){if(e.det){const q=along(p,e.km/l.km);a=[...p.slice(0,q[2]+1),[q[0],q[1]]];b=[[q[0],q[1]],...p.slice(q[2]+1)];cls=' near'}else cls=' los'}
+  return `<g class="rt st-${s}${sel?' sel':''}" data-fib="${i}" tabindex="0" role="button" aria-label="${l.n}: ${stName[s]}"><polyline class="m-case" points="${pl(p)}"/><polyline class="rt-main${cls}" points="${pl(a)}"/><polyline class="m-dead" points="${pl(b)}" stroke-dasharray="0.1 ${n1(6*k)}"/><polyline class="m-hit" points="${pl(p)}"/></g>`}).join('');
+ const nodes=L.lab.map(({kx,name},i)=>{const r=lr[i],q=pj(NODE[kx]),hs=n1((kx==='P'?6.5:5)*k);
+  return (PROBE[kx]?`<rect class="m-probe" x="${n1(q[0]-hs)}" y="${n1(q[1]-hs)}" width="${n1(2*hs)}" height="${n1(2*hs)}" rx="${n1(hs*.5)}"/>`:`<circle class="m-node" cx="${q[0]}" cy="${q[1]}" r="${n1(4*k)}"/>`)+`<text class="${kx==='P'?'pr':'nl'}" x="${n1(r[0]+1)}" y="${n1(r[1]+r[3]/2+fs*.35)}">${name}</text>`}).join('');
+ const pu=RM?null:pj(pulseAt()),nf=FIB.filter(l=>l.ev).length;
+ return `<svg viewBox="0 0 ${L.W} ${L.H}" role="group" aria-label="Mapa del tendido de fibra: ${nf?nf+' con falla':'sin fallas'}" style="--k:${k.toFixed(3)};--fs:${fs}px;--rw:${n1(14*L.s)}px;--rd:${n1(clamp(1.5+.7*L.s,2,4.5))}px">${L.bg}${routes}${nodes}${pu?`<circle id="pulse" class="m-pulse" cx="${pu[0]}" cy="${pu[1]}" r="${n1(3.5*k)}"/>`:''}${pins}</svg>`}
+
+function view(){const now=Date.now(),l=FIB[S.fib],e=l.ev,meas=M.i===S.fib,xm=l.km*1.12,d=meas?l.next:l.cur;
+ const cuts=FIB.filter(x=>x.ev&&x.ev.type==='cut').length,bends=FIB.filter(x=>x.ev&&x.ev.type==='bend').length,AL=alarms();
+ const stt=cuts?['al','cut',cuts===1?'1 corte activo':cuts+' cortes activos']:bends?['wn','warn',bends===1?'1 pérdida parcial':bends+' pérdidas parciales']:['okk','check','Sin fallas'];
+ const dark=document.documentElement.dataset.mode==='dark',tp=S.tip&&FIB[S.tip.i];
+ let rd=null;if(S.cx!=null){const i=Math.round(S.cx*(NP-1));rd={x:S.cx,v:d[i],t:`<b>${f(S.cx*xm)} km</b><span>actual ${f(d[i])} dB</span><span>referencia ${f(l.ref[i])} dB</span>`}}
+ const note=!e?(l.fix?['', 'cyc','Reparación informada. Medición de control en curso…']:['','check','Sin diferencias con la referencia.'])
+  :!e.det?[stOf(l),e.type==='cut'?'cut':'warn',`<b>${e.type==='cut'?'Sin señal.':'La potencia cayó '+f(e.loss)+' dB.'}</b> Midiendo para ubicar ${e.type==='cut'?'el corte':'el punto'}…`]
+  :e.type==='cut'?['down','cut',`<span class="parts"><b>Corte a ${f(e.km)} km de ${l.o}</b><span>${cap(cam(e.km))}</span><span>${l.cl} clientes sin servicio</span><span>Ubicado en ${Math.round((e.td-e.t0)/1000)} s</span></span>`]
+  :['warn','warn',`<span class="parts"><b>Pérdida de ${f(e.loss)} dB a ${f(e.km)} km de ${l.o}</b><span>${cap(cam(e.km))}</span><span>El servicio sigue activo</span></span>`];
+ return `<div class="app">
+ <header class="tb">
+  <h1 class="sr">Monitor de fibra</h1>
+  <div class="um">
+   <button type="button" class="ava" data-do="menu" aria-expanded="${S.menu}" aria-controls="umenu" aria-label="Menú de usuario" title="Menú de usuario">${ic('user')}</button>
+   ${S.menu?`<div class="ump" id="umenu"><div class="umh"><span class="uav">${ic('user')}</span><span><b>Operador de turno</b><span class="e">Monitor de fibra</span></span></div><button type="button" class="umi" data-do="mode" role="switch" aria-checked="${dark}"><span>Modo oscuro</span><i class="tg"></i></button><p class="umn">Demo con datos simulados</p></div>`:''}
+  </div>
+  <span class="sr" role="status">${stt[2]}</span>
+ </header>
+ <main class="grid">
+  <section class="pnl map"><div class="ph"><h2>Red monitoreada</h2><span class="hint">Elegí una fibra para ver su traza</span><span class="end probe"><i class="live"></i>3 sondas en línea</span></div>
+   <div class="mb"><div class="mw">${mapSvg(now)}${tp?`<div class="tip" style="left:${clamp(S.tip.x,90,Math.max(90,S.tip.w-90)).toFixed(0)}px;top:${Math.max(S.tip.y,36).toFixed(0)}px">${tp.n}<small>${stName[stOf(tp)]}, ${f(tp.km)} km</small></div>`:''}</div>
+   <div class="mlg"><span><i class="k1"></i>Sonda</span><span><i class="k2"></i>Nodo</span><span><i class="k3"></i><span class="p-lg">Tramo sin señal</span><span class="p-sm">Sin señal</span></span>${RM?'':'<span><i class="k4"></i><span class="p-lg">Pulso de medición</span><span class="p-sm">Midiendo</span></span>'}</div>
+   <div class="mact"><div class="pair${e?' hid':''}"><button type="button" class="sbt cut" data-do="cut" aria-label="Simular un corte en ${l.n}" title="Simular un corte en ${l.n}">${ic('cut')}<span class="s1">Simular corte</span><span class="s2">Corte</span></button><button type="button" class="sbt bend" data-do="bend" aria-label="Simular una pérdida parcial en ${l.n}" title="Simular una pérdida parcial en ${l.n}">${ic('warn')}<span class="s1">Simular pérdida</span><span class="s2">Pérdida</span></button></div><button type="button" class="sbt fix${e?'':' hid'}" data-do="fix" aria-label="Reparar ${l.n}" title="Reparar ${l.n}">${ic('check')}Reparar fibra</button></div></div></section>
+  <div class="right">
+   <div class="side">
+    <section class="pnl al"><div class="ph"><h2>Alarmas activas</h2><span class="cnt${cuts?' hot':AL.length?' wn':''}">${AL.length}</span></div>
+     <div class="all">${AL.length?AL.map(a=>`<button type="button" class="rw alm${now-a.t<1600?' fresh':''}" data-fib="${a.i}"><span class="aic ${a.sev===2?'down':'warn'}">${ic(a.sev===2?'cut':'warn')}</span><b>${FIB[a.i].n}</b><time class="num" title="${hms(a.t)}">hace ${ago(a.t)}</time><span class="e">${a.msg}</span></button>`).join(''):`<div class="empty"><span class="aic">${ic('check')}</span><span>Todas las fibras coinciden con su referencia.</span></div>`}</div></section>
+    <section class="pnl fb"><div class="ph"><h2>Fibras monitoreadas</h2><span class="cnt">${FIB.length}</span></div>
+     <div class="fbl">${FIB.map((k,i)=>{const s=stOf(k),ms=M.i===i;return `<button type="button" class="rw" data-fib="${i}" aria-pressed="${i===S.fib}"><i class="dotst ${s}${ms?' ms':''}"></i><span><b>${k.n}</b><span class="e num">${f(k.km)} km, ${ms?'<span class="msx">midiendo ahora</span>':'<span class="md">medida </span>hace '+ago(k.tm)}</span></span><span class="chip ${s}">${stName[s]}</span></button>`}).join('')}</div></section>
+   </div>
+   <section class="pnl log"><div class="ph"><h2>Registro de eventos</h2></div><ol>${LOG.map(x=>`<li class="${x.k}${x.k!=='cyc'&&now-x.t<1600?' fresh':''}"><time class="num">${hms(x.t)}</time>${ic({crit:'cut',warn:'warn',ok:'check',info:'dot',cyc:'cyc'}[x.k])}<span>${x.msg}</span></li>`).join('')}</ol></section>
+  </div>
+  <section class="pnl trace"><div class="ph"><h2>Traza de ${l.n}</h2><span class="hint">medida desde ${l.o}</span><span class="end"><span><i class="key ref"></i>Referencia</span><span><i class="key cur"></i>Actual</span></span></div>
+   <div class="tbody">
+    ${chart({s:[{d:l.ref,k:'c-ref'},{d,k:'c-cur'}],min:-19,max:2,yt:[0,-5,-10,-15],yf:v=>String(v).replace('-','−')+' dB',xl:Array.from({length:5},(_,i)=>f(i/4*xm)+' km'),marks:e&&e.det?[{x:e.km/xm,k:stOf(l),t:e.type==='cut'?'Corte':'Pérdida'}]:[],sweep:meas&&!RM?clamp((now-M.t0)/M.dur,0,1):null,rd,alt:`Traza de ${l.n}, medición actual sobre la de referencia: ${!e?'sin diferencias':!e.det?'midiendo para ubicar la falla':e.type==='cut'?'corte a '+f(e.km)+' km':'pérdida de '+f(e.loss)+' dB a '+f(e.km)+' km'}`})}
+    <div class="stats">
+     <div class="stat"><span>Longitud</span><b class="num">${f(l.km)} km</b></div>
+     <div class="stat"><span>Pérdida total</span><b class="num">${e&&e.type==='cut'?'Sin señal':f(l.loss)+' dB'}${e&&e.type==='bend'&&e.det?`<em>+${f(e.loss)}</em>`:''}</b></div>
+     <div class="stat"><span>Referencia</span><b class="num">${f(lossRef(l))} dB</b></div>
+     <div class="stat"><span>Última medición</span><b class="num">${meas?'<span class="msx">midiendo ahora</span>':'hace '+ago(l.tm)}</b></div>
+    </div>
+    <div class="note ${note[0]}">${ic(note[1])}<span>${note[2]}</span></div>
+   </div>
+  </section>
+ </main>
+ </div>`}
+
+/* actualización sin reemplazar el DOM: conserva foco, hover, transiciones y animaciones */
+function morph(a,b){
+ if(a.nodeType!==b.nodeType||a.nodeName!==b.nodeName){a.replaceWith(b);return}
+ if(a.nodeType===3){if(a.data!==b.data)a.data=b.data;return}
+ if(a.nodeType!==1)return;
+ for(const at of [...a.attributes])if(!b.hasAttribute(at.name))a.removeAttribute(at.name);
+ for(const at of [...b.attributes])if(a.getAttribute(at.name)!==at.value)a.setAttribute(at.name,at.value);
+ const ac=[...a.childNodes],bc=[...b.childNodes];
+ for(let i=0;i<bc.length;i++){if(ac[i])morph(ac[i],bc[i]);else a.appendChild(bc[i])}
+ for(let i=bc.length;i<ac.length;i++)ac[i].remove()}
+const root=document.getElementById('root');
+/* entre un número y su unidad va un espacio que no corta, para que no queden unidades solas en un renglón */
+const hard=h=>h.replace(/(\d) (km|dB|m|s|min|h)\b(?=[^<>]*<)/g,'$1\u00a0$2');
+function render(){const t=document.createElement('template');t.innerHTML=hard(view().trim());const n=t.content.firstElementChild,c=root.firstElementChild;if(c)morph(c,n);else root.appendChild(n)}
+/* el mapa se dibuja a la medida de su panel y de sus referencias: si alguno cambió de tamaño o de lugar, se vuelve a dibujar */
+function measure(){const m=root.querySelector('.mw');if(!m)return false;
+ const w=m.clientWidth,h=m.clientHeight,a=m.getBoundingClientRect(),ko=[];
+ for(const g of root.querySelectorAll('.mlg,.mact'))if(getComputedStyle(g).position==='absolute'){const b=g.getBoundingClientRect();ko.push([Math.round(b.left-a.left),Math.round(b.top-a.top),Math.round(b.width),Math.round(b.height)])}
+ const key=w+'x'+h+'/'+ko.join(';');if(!w||!h||key===S.mk)return false;
+ S.mk=key;S.mw={w,h};S.ko=ko;return true}
+function draw(){render();if(measure())render()}
+let raf=0;
+const later=()=>{if(!raf)raf=requestAnimationFrame(()=>{raf=0;draw()})};
+
+/* ---------- interacción ---------- */
+function setMode(m){document.documentElement.dataset.mode=m;const tc=document.querySelector('meta[name="theme-color"]');if(tc)tc.content=m==='dark'?'#141719':'#ffffff';try{localStorage.setItem('monitor-modo',m)}catch(e){}}
+function pickFib(i){S.fib=i;draw()}
+root.addEventListener('click',e=>{const d=e.target.closest('[data-do]'),was=S.menu;
+ if(S.menu&&!e.target.closest('.um'))S.menu=false;   /* un clic fuera del menú lo cierra */
+ if(d){const k=d.dataset.do;
+  if(k==='menu')S.menu=!S.menu;else if(k==='mode')setMode(document.documentElement.dataset.mode==='dark'?'light':'dark');else{act(k);return}
+  draw();return}
+ const t=e.target.closest('[data-fib]');if(t){pickFib(+t.dataset.fib);return}
+ if(was!==S.menu)draw()});
+root.addEventListener('keydown',e=>{const t=e.target;if(!t.matches)return;
+ if(e.key==='Escape'&&S.menu){S.menu=false;draw();const b=root.querySelector('.ava');if(b)b.focus();return}
+ if((e.key==='Enter'||e.key===' ')&&t.matches('g[data-fib]')){e.preventDefault();pickFib(+t.dataset.fib);return}
+ if((e.key==='ArrowDown'||e.key==='ArrowUp')&&t.matches('.fbl [data-fib]')){e.preventDefault();const i=clamp(+t.dataset.fib+(e.key==='ArrowDown'?1:-1),0,FIB.length-1);pickFib(i);root.querySelector(`.fbl [data-fib="${i}"]`).focus()}});
+/* mapa: nombre de la fibra al pasar el mouse; traza: lectura del punto con mouse o dedo */
+root.addEventListener('pointermove',e=>{const t=e.target;if(!t.closest)return;
+ if(e.pointerType==='mouse'){const g=t.closest('.mw [data-fib]'),mw=g&&g.closest('.mw');let tip=null;
+  if(mw){const r=mw.getBoundingClientRect();tip={i:+g.dataset.fib,x:e.clientX-r.left,y:e.clientY-r.top,w:r.width}}
+  if(tip||S.tip){S.tip=tip;later()}}
+ const cp=t.closest('.cp');
+ if(cp){const r=cp.getBoundingClientRect();S.cx=clamp((e.clientX-r.left)/r.width,0,1);later()}
+ else if(S.cx!=null&&e.pointerType==='mouse'){S.cx=null;later()}});
+root.addEventListener('pointerdown',e=>{const cp=e.target.closest&&e.target.closest('.cp');
+ if(cp){const r=cp.getBoundingClientRect();S.cx=clamp((e.clientX-r.left)/r.width,0,1);later()}else if(S.cx!=null){S.cx=null;later()}});
+root.addEventListener('pointerleave',()=>{if(S.tip||S.cx!=null){S.tip=null;S.cx=null;later()}});
+
+/* reloj: cada 250 ms revisa si terminó la medición en curso; una vez por segundo redibuja */
+let n4=0;
+setInterval(()=>{let ch=false;if(Date.now()-M.t0>=M.dur){finishMeas();ch=true}if(++n4%4===0)ch=true;if(ch)draw()},250);
+/* entre redibujos, el pulso del mapa y el barrido de la traza se mueven cuadro a cuadro */
+if(!RM)(function frame(){const pu=document.getElementById('pulse');if(pu&&LAY){const q=LAY.pj(pulseAt());pu.setAttribute('cx',q[0]);pu.setAttribute('cy',q[1])}
+ const sw=document.getElementById('sweep');if(sw)sw.style.left=(clamp((Date.now()-M.t0)/M.dur,0,1)*100).toFixed(1)+'%';
+ requestAnimationFrame(frame)})();
+let mode='light';try{mode=localStorage.getItem('monitor-modo')||'light'}catch(e){}
+setMode(mode==='dark'?'dark':'light');
+startMeas(0,false);draw();
+if('ResizeObserver' in window)new ResizeObserver(later).observe(root.querySelector('.mw'));
+addEventListener('resize',later);
+/* cuando termina de cargar la tipografía cambian los anchos de los textos: se recalculan las etiquetas del mapa */
+if(document.fonts){const refont=()=>{FE++;TW.clear();draw()};document.fonts.ready.then(refont);if(document.fonts.addEventListener)document.fonts.addEventListener('loadingdone',refont)}
+</script>
+</body>
+</html>
